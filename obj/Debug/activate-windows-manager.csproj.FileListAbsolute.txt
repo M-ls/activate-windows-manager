@@ -9,3 +9,15 @@ E:\GitHub\activate-windows-manager\obj\Debug\activate-windows-manager.csproj.Cor
 E:\GitHub\activate-windows-manager\obj\Debug\activate-windows-manager.exe
 E:\GitHub\activate-windows-manager\obj\Debug\activate-windows-manager.pdb
 E:\GitHub\activate-windows-manager\obj\Debug\activate_windows_manager.consoleForm.resources
+C:\WorkDir\activate-windows-manager\bin\Debug\activate-windows-manager.exe.config
+C:\WorkDir\activate-windows-manager\bin\Debug\activate-windows-manager.exe
+C:\WorkDir\activate-windows-manager\bin\Debug\activate-windows-manager.pdb
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.csproj.AssemblyReference.cache
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.exe.config
+C:\WorkDir\activate-windows-manager\obj\Debug\activate_windows_manager.consoleForm.resources
+C:\WorkDir\activate-windows-manager\obj\Debug\activate_windows_manager.Form1.resources
+C:\WorkDir\activate-windows-manager\obj\Debug\activate_windows_manager.Properties.Resources.resources
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.csproj.GenerateResource.cache
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.csproj.CoreCompileInputs.cache
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.exe
+C:\WorkDir\activate-windows-manager\obj\Debug\activate-windows-manager.pdb

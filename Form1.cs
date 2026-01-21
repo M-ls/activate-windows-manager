@@ -55,11 +55,22 @@ namespace activate_windows_manager
         }
         private void ExitApplication(object sender, EventArgs e)
         {
-            if (File.Exists(tempExePath))
+            try
             {
-                File.Delete(tempExePath);
+                stopClick_Click(sender, e);
+                System.Threading.Thread.Sleep(500);
+                if (File.Exists(tempExePath))
+                {
+                    File.Delete(tempExePath);
+                }
+                Application.Exit();
             }
-            Application.Exit();
+            catch (Exception ex)
+            {
+                // 捕获并处理异常
+                Console.WriteLine("Error: " + ex.Message);
+                MessageBox.Show("程序已退出，但临时文件未删除", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
         private void MyForm_Resize(object sender, EventArgs e)
         {
