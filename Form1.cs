@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -14,22 +15,21 @@ namespace activate_windows_manager
         {
             InitializeComponent();
             miscell();
-            unpackFile();
             this.Resize += MyForm_Resize;
         }
 
-        readonly string tips = "参数：\n-p: 预设参数（\"mac\"、\"bsd\"、\"linux\"、\"hurd\"、\"windows\"、\"unix\"、\"deck\"、\"reactos\"、\"m$\"）\n-t: 自定义标题行\n-m: 自定义内容行\n-b: 加粗\n-i: 斜体\n-f: 自定义字体\n-c: 自定义颜色\n-w: 自定义叠加层宽度\n-h: 自定义叠加层高度\n-s: 自定义缩放\n";
-        static readonly string resourceName = "activate_windows";
-        static readonly string resourcePath = "activate_windows_manager.Resources.activate_windows.exe";
-        static string tempExePath = Path.Combine(Path.GetTempPath(), resourceName + ".exe");
+        readonly string tips = "参数：\n-p: 预设参数（\"mac\"、\"bsd\"、\"linux\"、\"hurd\"、\"windows\"、\"unix\"、\"deck\"、\"reactos\"、\"m$\"）\n-t: 自定义标题行\n-m: 自定义内容行\n-b: 加粗\n-i: 斜体\n-f: 自定义字体\n-c: 自定义颜色\n-x: 自定义叠加层宽度\n-y: 自定义叠加层高度\n-s: 自定义缩放\n";
+        const string resourcePath = "activate_windows_manager.Resources.activate_windows.exe";
+        string tempExePath;
+        Process overlay;
 
         private async void startClick_Click(object sender, EventArgs e)
         {
-            await stableActivity("start", customArguments);
+            await RunOverlayAsync(customArguments.Text, true);
         }
         private async void stopClick_Click(object sender, EventArgs e)
         {
-            await stableActivity("stop", customArguments);
+            await RunOverlayAsync("-K", false);
         }
         private void helpButton_Click(object sender, EventArgs e)
         {
@@ -45,32 +45,27 @@ namespace activate_windows_manager
         }
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
-            ExitApplication(sender, e);
+            try
+            {
+                if (overlay != null && !overlay.HasExited)
+                {
+                    using (var stop = Process.Start(OverlayStartInfo(tempExePath, "-K")))
+                        stop.WaitForExit(1000);
+                    overlay.WaitForExit(1000);
+                }
+                if (tempExePath != null)
+                    File.Delete(tempExePath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "关闭叠加层失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
         private void ShowWindow(object sender, EventArgs e)
         {
             this.Show();
             this.WindowState = FormWindowState.Normal;
             this.ShowInTaskbar = true;
-        }
-        private void ExitApplication(object sender, EventArgs e)
-        {
-            try
-            {
-                stopClick_Click(sender, e);
-                System.Threading.Thread.Sleep(500);
-                if (File.Exists(tempExePath))
-                {
-                    File.Delete(tempExePath);
-                }
-                Application.Exit();
-            }
-            catch (Exception ex)
-            {
-                // 捕获并处理异常
-                Console.WriteLine("Error: " + ex.Message);
-                MessageBox.Show("程序已退出，但临时文件未删除", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
         }
         private void MyForm_Resize(object sender, EventArgs e)
         {
@@ -100,7 +95,7 @@ namespace activate_windows_manager
             // 创建右键菜单
             ContextMenuStrip contextMenu = new ContextMenuStrip();
             contextMenu.Items.Add("显示窗口", null, ShowWindow);
-            contextMenu.Items.Add("退出", null, ExitApplication);
+            contextMenu.Items.Add("退出", null, (sender, e) => Close());
             notifyIcon.ContextMenuStrip = contextMenu;
 
             // 添加双击事件
@@ -117,68 +112,66 @@ namespace activate_windows_manager
                 e.Graphics.DrawString(e.ToolTipText, font, Brushes.Black, e.Bounds);
             }
         }
-        static async void unpackFile()
+        static string ExtractOverlay()
         {
-            try
+            // 每个管理器只启动本次释放的版本，避免复用被旧进程占用的临时文件。
+            string path = Path.Combine(Path.GetTempPath(), $"activate_windows_{Guid.NewGuid():N}.exe");
+            using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourcePath))
             {
-                // 获取当前程序的程序集
-                Assembly assembly = Assembly.GetExecutingAssembly();
-
-                // 创建临时文件路径
-
-
-                // 将嵌入的资源文件解压到临时目录
-                using (Stream resourceStream = assembly.GetManifestResourceStream(resourcePath))
-                {
-                    if (resourceStream == null)
-                    {
-                        throw new Exception($"找不到嵌入的资源文件: {resourceName}");
-                    }
-
-                    using (FileStream fileStream = new FileStream(tempExePath, FileMode.Create, FileAccess.Write))
-                    {
-                        await resourceStream.CopyToAsync(fileStream); // 异步复制到临时文件
-                    }
-                }
+                if (resource == null)
+                    throw new FileNotFoundException(resourcePath);
+                using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    resource.CopyTo(file);
             }
-            catch { }
+            return path;
         }
-        static async Task stableActivity(string stable, System.Windows.Forms.TextBox customArguments)
+
+        static ProcessStartInfo OverlayStartInfo(string path, string arguments)
         {
+            return new ProcessStartInfo
+            {
+                FileName = path,
+                // Windows 直接传递 Unicode 命令行。内嵌程序在 wmain 中转换成 UTF-8。
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+        }
+
+        async Task RunOverlayAsync(string arguments, bool start)
+        {
+            if (start && overlay != null && !overlay.HasExited)
+                return;
             try
             {
-
-
-                // 创建 ProcessStartInfo 对象
-                ProcessStartInfo processInfo = new ProcessStartInfo
+                if (tempExePath == null)
+                    tempExePath = ExtractOverlay();
+                using (var process = Process.Start(OverlayStartInfo(tempExePath, arguments)))
                 {
-                    FileName = tempExePath,                                            // 可执行文件路径
-                    Arguments = stable == "start" ? customArguments.Text : "-K",   // 传递给可执行文件的参数
-                    RedirectStandardOutput = true,                                 // 重定向标准输出（可选）
-                    RedirectStandardError = true,                                  // 重定向标准错误（可选）
-                    CreateNoWindow = true,                                         // 禁止创建窗口
-                    UseShellExecute = false                                        // 使用操作系统 shell 执行，设为 false 可隐藏窗口
-                };
-
-                // 启动进程
-                using (Process process = Process.Start(processInfo))
-                {
-                    // 读取标准输出（如果需要查看执行结果）
-                    string output = await process.StandardOutput.ReadToEndAsync();
-                    string error = await process.StandardError.ReadToEndAsync();
-
-                    // 等待进程结束
-                    await Task.Run(() => process.WaitForExit());
-
-                    // 输出结果（可选）
-                    Console.WriteLine("Output: " + output);
-                    Console.WriteLine("Error: " + error);
+                    if (start)
+                        overlay = process;
+                    try
+                    {
+                        var output = process.StandardOutput.ReadToEndAsync();
+                        var error = process.StandardError.ReadToEndAsync();
+                        await Task.WhenAll(output, error, Task.Run(() => process.WaitForExit()));
+                        Console.WriteLine(output.Result);
+                        Console.WriteLine(error.Result);
+                    }
+                    finally
+                    {
+                        if (overlay == process)
+                            overlay = null;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                // 捕获并处理异常
-                Console.WriteLine("Error: " + ex.Message);
+                MessageBox.Show(ex.Message, "叠加层错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

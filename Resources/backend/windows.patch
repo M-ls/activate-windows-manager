@@ -1,0 +1,37 @@
+--- a/src/activate_linux.c
++++ b/src/activate_linux.c
+@@ -26,3 +26,17 @@
+-int main(int argc, char *const argv[]) {
++int wmain(int argc, wchar_t **args) {
++  // getopt and the preset strings use UTF-8. Never round-trip through CP_ACP.
++  char **argv = calloc((size_t)argc + 1, sizeof(*argv));
++  if (!argv)
++    return EXIT_FAILURE;
++  for (int i = 0; i < argc; ++i) {
++    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, args[i], -1,
++                                NULL, 0, NULL, NULL);
++    if (!n || !(argv[i] = malloc(n)) ||
++        !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, args[i], -1,
++                             argv[i], n, NULL, NULL))
++      return EXIT_FAILURE;
++  }
++  // Keep argv alive for the lifetime of the overlay: options points into it.
++
+   // options with their default values are in global variable `options'
+   i18n_set_info(NULL);
+@@ -73,3 +87,3 @@
+ #ifdef GDI
+-  CreateMutex(NULL, TRUE, "activate-linux");
++  CreateMutexW(NULL, TRUE, L"activate-linux");
+   if (GetLastError() == ERROR_ALREADY_EXISTS) {
+--- a/src/i18n.c
++++ b/src/i18n.c
+@@ -240,2 +240,6 @@
+-  if (!allocated[0]) options.title    = allocated[0] = malloc(666);
+-  if (!allocated[1]) options.subtitle = allocated[1] = malloc(666);
++  if (!allocated[0]) allocated[0] = malloc(666);
++  if (!allocated[1]) allocated[1] = malloc(666);
++  if (!allocated[0] || !allocated[1]) exit(EXIT_FAILURE);
++  // A later -p must not write into a previous -t or -m argument.
++  options.title = allocated[0];
++  options.subtitle = allocated[1];
